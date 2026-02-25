@@ -1,0 +1,171 @@
+version: '3.9'
+
+services:
+  # ============================================================
+  # PostgreSQL Database
+  # ============================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: smartstock-postgres
+    environment:
+      POSTGRES_DB: smartstock
+      POSTGRES_USER: smartstock
+      POSTGRES_PASSWORD: smartstock123
+      # Performance tuning
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartstock"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartstock-network
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  # ============================================================
+  # Redis Cache
+  # ============================================================
+  redis:
+    image: redis:7-alpine
+    container_name: smartstock-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartstock-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+
+  # ============================================================
+  # Backend API
+  # ============================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      network: host  # Use host network for build (fixes Gradle download)
+      args:
+        BUILDKIT_INLINE_CACHE: 1
+    container_name: smartstock-backend
+    environment:
+      # Spring Boot
+      SPRING_PROFILES_ACTIVE: dev
+      
+      # Database Configuration
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: smartstock
+      DB_USERNAME: smartstock
+      DB_PASSWORD: smartstock123
+      
+      # Redis Configuration
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # Security
+      JWT_SECRET: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY3ODkwYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=
+      
+      # External APIs
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ALPHA_VANTAGE_KEY: ${ALPHA_VANTAGE_KEY:-demo}
+      
+      # JVM Settings (override ENTRYPOINT settings if needed)
+      JAVA_OPTS: "-XX:MaxRAMPercentage=75.0 -XX:+UseZGC"
+      
+    ports:
+      - "8080:8080"
+    
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    
+    volumes:
+      # Mount Gradle cache to speed up rebuilds (optional for dev)
+      - gradle-cache:/root/.gradle
+    
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s  # Give app time to start
+    
+    networks:
+      - smartstock-network
+    
+    # Restart policy
+    restart: unless-stopped
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  # ============================================================
+  # pgAdmin (Development Tools)
+  # ============================================================
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: smartstock-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@smartstock.ai
+      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - postgres
+    networks:
+      - smartstock-network
+    profiles:
+      - dev-tools
+    restart: unless-stopped
+
+# ============================================================
+# Volumes
+# ============================================================
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+  gradle-cache:
+    driver: local
+
+# ============================================================
+# Networks
+# ============================================================
+networks:
+  smartstock-network:
+    driver: bridge

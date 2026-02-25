@@ -1,0 +1,10 @@
+#!/bin/sh
+# Gradle wrapper script - download actual wrapper on first run
+APP_NAME="Gradle"
+CLASSPATH=gradle/wrapper/gradle-wrapper.jar
+if [ ! -f "$CLASSPATH" ]; then
+    echo "Downloading Gradle wrapper..."
+    mkdir -p gradle/wrapper
+    curl -sL "https://raw.githubusercontent.com/gradle/gradle/master/gradle/wrapper/gradle-wrapper.jar" -o "$CLASSPATH"
+fi
+exec java -classpath "$CLASSPATH" org.gradle.wrapper.GradleWrapperMain "$@"

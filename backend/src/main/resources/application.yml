@@ -1,0 +1,214 @@
+# =========================================================================
+# SmartStock AI - Application Configuration
+# =========================================================================
+
+spring:
+  application:
+    name: smartstock-ai
+
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+
+  ai:
+    openai:
+      api-key: ${OPEN_AI_KEY }
+      chat:
+        options:
+          model: gpt-4o-mini
+          temperature: 0.3
+
+  # Jackson Configuration
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+      fail-on-empty-beans: false
+    deserialization:
+      fail-on-unknown-properties: false
+    default-property-inclusion: non_null
+    date-format: yyyy-MM-dd'T'HH:mm:ss.SSSZ
+
+  # JPA Configuration
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          batch_size: 25
+          fetch_size: 50
+          batch_versioned_data: true
+        order_inserts: true
+        order_updates: true
+        query:
+          plan_cache_max_size: 256
+    open-in-view: false
+
+  # Flyway
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+
+  # Cache
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=10000,expireAfterWrite=600s
+
+  # Async
+  task:
+    execution:
+      pool:
+        core-size: 8
+        max-size: 32
+        queue-capacity: 100
+      thread-name-prefix: smartstock-async-
+    scheduling:
+      pool:
+        size: 4
+      thread-name-prefix: smartstock-sched-
+
+  # AI Configuration
+
+
+
+  # Mail (for alerts)
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+# =========================================================================
+# Server Configuration
+# =========================================================================
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /api
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/xml,text/plain
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+# =========================================================================
+# Security Configuration
+# =========================================================================
+security:
+  jwt:
+    secret: ${JWT_SECRET:YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY3ODkwYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=}
+    access-token-expiration: ${JWT_ACCESS_EXPIRATION:900000}    # 15 minutes
+    refresh-token-expiration: ${JWT_REFRESH_EXPIRATION:604800000} # 7 days
+    issuer: smartstock-ai
+
+# =========================================================================
+# Rate Limiting
+# =========================================================================
+rate-limiting:
+  enabled: true
+  default:
+    limit: 100
+    duration: 60
+  endpoints:
+    analysis:
+      limit: 10
+      duration: 60
+    auth:
+      limit: 5
+      duration: 60
+
+# =========================================================================
+# External API Configuration
+# =========================================================================
+external:
+  yahoo-finance:
+    base-url: https://query1.finance.yahoo.com
+    timeout: 10000
+    retry-attempts: 3
+  alpha-vantage:
+    base-url: https://www.alphavantage.co
+    api-key: ${ALPHA_VANTAGE_KEY:demo}
+    timeout: 15000
+    retry-attempts: 3
+  nse:
+    base-url: https://www.nseindia.com
+    timeout: 10000
+    retry-attempts: 3
+  news:
+    gnews-api-key: ${GNEWS_API_KEY:}
+    newsdata-api-key: ${NEWSDATA_API_KEY:}
+
+# =========================================================================
+# AI Pipeline Configuration
+# =========================================================================
+ai-pipeline:
+  max-concurrent-analyses: 5
+  analysis-timeout-seconds: 60
+  cost-tracking:
+    enabled: true
+    daily-limit-usd: 10.0
+    alert-threshold-usd: 8.0
+  cache:
+    analysis-ttl-minutes: 30
+    price-data-ttl-minutes: 5
+    news-ttl-minutes: 15
+
+# =========================================================================
+# Monitoring
+# =========================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,caches
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+# =========================================================================
+# Logging
+# =========================================================================
+logging:
+  level:
+    com.smartstock: DEBUG
+    org.springframework.security: INFO
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-},%X{spanId:-}] %logger{36} - %msg%n"
+
+# =========================================================================
+# Springdoc / Swagger
+# =========================================================================
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    tags-sorter: alpha
+    operations-sorter: method
+  show-actuator: false
+  default-produces-media-type: application/json
